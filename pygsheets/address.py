@@ -190,7 +190,8 @@ class GridRange(object):
     All indexes are one-based and are closed, ie the start index and the end index is inclusive
     Missing indexes indicate the range is unbounded on that side.
 
-    A:B, A1:B3, 1:2 are all valid index, but A:1, 2:D are not
+    A:B, A1:B3, A5:B, 1:2 are all valid ranges, but A:1, 2:D are not.
+    Providing both endpoints preserves each bound, so A5:B starts on row 5.
 
     grange.start = (1, None) will make the range unbounded on column
     grange.indexes = ((None, None), (None, None)) will make the range completely unbounded, ie. whole sheet
@@ -276,7 +277,7 @@ class GridRange(object):
     def start(self, value):
         # prev = self._start, self._end
         self._start = Address(value, allow_non_single=True)
-        self._apply_index_constraints()
+        self._apply_index_constraints(single_endpoint=True)
         self._calculate_label()
 
     @property
@@ -297,7 +298,7 @@ class GridRange(object):
     def end(self, value):
         # prev = self._start, self._end
         self._end = Address(value, allow_non_single=True)
-        self._apply_index_constraints()
+        self._apply_index_constraints(single_endpoint=True)
         self._calculate_label()
 
     @property
@@ -389,7 +390,7 @@ class GridRange(object):
         self._worksheet_title = value.title
         self._calculate_label()
 
-    def _apply_index_constraints(self):
+    def _apply_index_constraints(self, single_endpoint=False):
         if not self._start or not self._end:
             return
 
@@ -413,23 +414,12 @@ class GridRange(object):
             self._start, self._end = Address(None, True), Address(None, True)
             raise InvalidArgumentValue('Invalid indexes set. Indexes should be unbounded at same axes.')
 
-        # If one axes is unbounded on an index, make other index also unbounded on same axes
-        if self._start[0] is None or self._end[0] is None:
-            self._start[0], self._end[0] = None, None
-        elif self._start[1] is None or self._end[1] is None:
-            self._start[1], self._end[1] = None, None
-
-        # verify
-        # if (self._start[0] and not self._end[0]) or (not self._start[0] and self._end[0]) or \
-        #    (self._start[1] and not self._end[1]) or (not self._start[1] and self._end[1]):
-        #     self._start, self._end = Address(None, True), Address(None, True)
-        #     raise InvalidArgumentValue('Invalid start and end set for this range')
-
-        if self._start and self._end:
-            if self._start[0]:
-                assert self._start[0] <= self._end[0]
-            if self._start[1]:
-                assert self._start[1] <= self._end[1]
+        for axis in (0, 1):
+            if self._start[axis] is not None and self._end[axis] is not None:
+                assert self._start[axis] <= self._end[axis]
+            elif single_endpoint:
+                # Setting start or end separately unbounds the whole axis.
+                self._start[axis], self._end[axis] = None, None
 
         self._calculate_label()
 
